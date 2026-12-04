@@ -6,7 +6,8 @@
 <title>Lily Point-Lines</title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
-  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  canvas.dragging{cursor:grabbing}
 </style>
 </head>
 <body>
@@ -22,6 +23,7 @@ function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296
 const rnd = (a, b) => a + rand() * (b - a);
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t;
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -134,22 +136,23 @@ function addPetal(fr, o, mode, nPts, nHair) {
   }
 }
 
-function petalOpts(L, az, inner, droop) {
+function petalOpts(L, az, inner, droop, opening = 1) {
   return {
     L: L * rnd(0.9, 1.06), W: L * (inner ? rnd(0.2, 0.235) : rnd(0.15, 0.18)), az,
-    phi0: droop ? rnd(0.05, 0.25) : rnd(0.7, 0.9),
-    a1: droop ? rnd(0.3, 0.7) : rnd(0.9, 1.25),
-    a2: droop ? rnd(0.2, 1.2) : rnd(1.2, 2.3),
+    phi0: droop ? rnd(0.05, 0.25) : lerp(rnd(0.18, 0.38), rnd(0.7, 0.9), opening),
+    a1: droop ? rnd(0.3, 0.7) : lerp(rnd(0.35, 0.62), rnd(0.9, 1.25), opening),
+    a2: droop ? rnd(0.2, 1.2) : lerp(rnd(0.35, 0.85), rnd(1.2, 2.3), opening),
     tw: rnd(-1.0, 1.0), bend: rnd(-0.18, 0.18), k: rnd(0.22, 0.4),
     ruf: rnd(0.16, 0.3), fr: rnd(16, 26), ph: rnd(0, TAU),
   };
 }
 
-function addStamens(fr, L) {
+function addStamens(fr, L, opening = 1) {
   const base = rnd(0, TAU);
-  for (let i = 0; i < 7; i++) {
-    const pist = i === 6, a = pist ? rnd(0, TAU) : base + i * TAU / 6 + rnd(-.25, .25);
-    const len = L * (pist ? 0.78 : rnd(0.55, 0.68)), spread = pist ? 0.12 : rnd(0.28, 0.42);
+  const count = opening < 0.72 ? 4 : 7, ring = count - 1;
+  for (let i = 0; i < count; i++) {
+    const pist = i === ring, a = pist ? rnd(0, TAU) : base + i * TAU / ring + rnd(-.25, .25);
+    const len = L * (pist ? 0.78 : rnd(0.55, 0.68)) * (0.72 + 0.28 * opening), spread = pist ? 0.12 : rnd(0.28, 0.42);
     const ca = Math.cos(a), sa = Math.sin(a);
     const at = t => { const r = spread * len * t * t, z = len * t * (1 - 0.15 * t); return [ca * r, sa * r, z]; };
     for (let k = 0; k < 520; k++) {
@@ -172,22 +175,22 @@ function addStamens(fr, L) {
 
 function addLily(center, axis, L, opts = {}) {
   const fr = frame(center, axis), base = rnd(0, TAU), droop = !!opts.wilt;
-  const n = opts.n || 15000;
+  const n = opts.n || 15000, opening = opts.opening === undefined ? 1 : opts.opening;
   for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) {
     const az = base + i * TAU / 3 + (k ? TAU / 6 : 0) + rnd(-.12, .12);
-    addPetal(fr, petalOpts(L, az, k === 1, droop), droop ? 'wilt' : 'lily', k ? n : n * 0.8 | 0, droop ? 400 : 700);
+    addPetal(fr, petalOpts(L, az, k === 1, droop, opening), droop ? 'wilt' : 'lily', k ? n : n * 0.8 | 0, opts.hair || (droop ? 400 : 700));
   }
-  if (!droop) addStamens(fr, L);
+  if (!droop) addStamens(fr, L, opening);
 }
 
-function addLeaf(origin, axis, az, L) {
+function addLeaf(origin, axis, az, L, nPts = 6500, nHair = 160) {
   const fr = frame(origin, axis);
-  addPetal(fr, { L, W: L * 0.13, az, phi0: rnd(0.9, 1.3), a1: rnd(0.2, 0.6), a2: rnd(0, 0.5), tw: rnd(-.5, .5), bend: rnd(-.1, .1), k: 0.5, ruf: 0.05, fr: 9, ph: rnd(0, TAU) }, 'leaf', 6500, 160);
+  addPetal(fr, { L, W: L * 0.13, az, phi0: rnd(0.9, 1.3), a1: rnd(0.2, 0.6), a2: rnd(0, 0.5), tw: rnd(-.5, .5), bend: rnd(-.1, .1), k: 0.5, ruf: 0.05, fr: 9, ph: rnd(0, TAU) }, 'leaf', nPts, nHair);
 }
 
-function addBud(center, axis, L) {
+function addBud(center, axis, L, nPts = 9000) {
   const fr = frame(center, axis);
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < nPts; i++) {
     const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
     const rad = 0.17 * L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.8) * (1 + 0.1 * rib);
     const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), s * L]);
@@ -204,39 +207,83 @@ function addBud(center, axis, L) {
   }
 }
 
-function addStem(a, ctrl, b, rad) {
-  for (let i = 0; i < 4200; i++) {
+function curvePoint(a, ctrl, b, t) {
+  const m = 1 - t;
+  return [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
+}
+
+function addStem(a, ctrl, b, rad, nPts = 4200) {
+  for (let i = 0; i < nPts; i++) {
     const t = rand(), m = 1 - t, th = rnd(0, TAU);
-    const c = [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
-    const n = [Math.cos(th), 0, Math.sin(th)];
-    const p = [c[0] + n[0] * rad, c[1], c[2] + n[2] * rad];
+    const c = curvePoint(a, ctrl, b, t);
+    const tangent = norm([2 * m * (ctrl[0] - a[0]) + 2 * t * (b[0] - ctrl[0]), 2 * m * (ctrl[1] - a[1]) + 2 * t * (b[1] - ctrl[1]), 2 * m * (ctrl[2] - a[2]) + 2 * t * (b[2] - ctrl[2])]);
+    let side = cross(tangent, [0, 0, 1]); if (Math.hypot(...side) < 1e-3) side = [1, 0, 0]; side = norm(side);
+    const other = norm(cross(tangent, side));
+    const n = [0, 1, 2].map(q => side[q] * Math.cos(th) + other[q] * Math.sin(th));
+    const radius = rad * (1 - 0.35 * t);
+    const p = [c[0] + n[0] * radius, c[1] + n[1] * radius, c[2] + n[2] * radius];
     const sh = (0.25 + 0.75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.8, 1.15);
     put(PTS, p, [0.22 * sh, 0.42 * sh, 0.13 * sh], [0, 0, 0], rand(), 0);
     if (i % 40 === 0) surfSamples.push(p);
   }
 }
 
+let scenePivot = [0, 0, 0];
 function buildScene() {
-  const root = [0.12, -2.5, -0.35];
-  const F = [
-    { c: [-0.52, 0.80, 0.00], a: [-0.72, 0.28, 0.63], L: 1.15 },
-    { c: [0.52, 0.18, 0.28], a: [0.30, 0.02, 0.95], L: 1.2 },
-    { c: [-0.60, -0.85, 0.12], a: [-0.42, -0.5, 0.75], L: 1.18 },
+  const root = [0, -1.72, 0];
+  const open = [
+    { c: [-1.10, 1.42, 0.20], a: [-0.52, 0.34, 0.78], L: 0.78, n: 7400, hair: 440 },
+    { c: [-0.38, 1.86, -0.62], a: [-0.18, 0.62, 0.78], L: 0.74, n: 7200, hair: 430 },
+    { c: [0.52, 1.82, 0.48], a: [0.25, 0.54, 0.80], L: 0.78, n: 7600, hair: 450 },
+    { c: [1.14, 1.28, -0.24], a: [0.58, 0.27, 0.76], L: 0.76, n: 7300, hair: 430 },
+    { c: [-1.42, 0.62, -0.62], a: [-0.68, 0.30, 0.67], L: 0.75, n: 7300, hair: 430 },
+    { c: [-0.63, 0.78, 0.91], a: [-0.33, 0.38, 0.86], L: 0.73, n: 7100, hair: 420 },
+    { c: [0.45, 0.73, -1.00], a: [0.28, 0.28, 0.92], L: 0.77, n: 7500, hair: 440 },
+    { c: [1.38, 0.55, 0.62], a: [0.65, 0.20, 0.73], L: 0.73, n: 7100, hair: 420 },
   ];
-  const wilt = { c: [0.78, -0.8, -0.1], a: [0.22, -0.95, 0.2], L: 0.95 };
-  const bud = { c: [0.34, 1.2, -0.3], a: [0.25, 0.95, 0.15], L: 0.72 };
-  for (const f of [...F, wilt, bud]) {
-    const ax = norm(f.a), back = [f.c[0] - ax[0] * 0.7, f.c[1] - ax[1] * 0.7 - 0.3, f.c[2] - ax[2] * 0.7];
-    addStem(f.c, back, root, 0.032);
+  const partial = [
+    { c: [-1.55, 0.12, 0.45], a: [-0.66, 0.40, 0.64], L: 0.62, n: 4800, hair: 300, opening: 0.50 },
+    { c: [-0.72, 0.15, -1.28], a: [-0.34, 0.45, 0.82], L: 0.61, n: 4700, hair: 290, opening: 0.56 },
+    { c: [0.65, 0.10, 1.35], a: [0.34, 0.48, 0.80], L: 0.64, n: 4900, hair: 300, opening: 0.60 },
+    { c: [1.55, 0.25, -0.45], a: [0.68, 0.38, 0.62], L: 0.61, n: 4700, hair: 290, opening: 0.53 },
+  ];
+  const buds = [
+    { c: [-0.72, 2.12, 0.65], a: [-0.18, 0.98, 0.10], L: 0.52, n: 5200 },
+    { c: [0.72, 2.15, -0.75], a: [0.15, 0.98, -0.10], L: 0.50, n: 5000 },
+    { c: [0.00, 1.55, 1.48], a: [-0.10, 0.96, 0.24], L: 0.48, n: 4800 },
+  ];
+  const flowers = [...open, ...partial, ...buds];
+  const lo = [root[0], root[1], root[2]], hi = [root[0], root[1], root[2]];
+  for (const f of flowers) for (let q = 0; q < 3; q++) {
+    lo[q] = Math.min(lo[q], f.c[q] - f.L); hi[q] = Math.max(hi[q], f.c[q] + f.L);
   }
-  addLeaf([0.05, 0.75, -0.3], [0.2, 0.9, 0.3], 0.3, 0.9);
-  addLeaf([0.1, -0.2, -0.3], [-0.1, 0.9, 0.3], 2.6, 0.85);
-  addLeaf([0.2, -0.5, -0.35], [0.5, 0.7, 0.3], 0.0, 0.95);
-  addLeaf([0.1, -1.4, -0.3], [-0.5, 0.6, 0.4], 3.3, 0.8);
-  addLeaf([0.55, 0.9, -0.4], [0.6, 0.6, 0.2], 0.4, 0.7);
-  addBud(bud.c, bud.a, bud.L);
-  addLily(wilt.c, wilt.a, wilt.L, { wilt: true, n: 9000 });
-  for (const f of F) addLily(f.c, f.a, f.L);
+  scenePivot = lo.map((v, q) => (v + hi[q]) * 0.5);
+
+  const stems = [];
+  for (const f of flowers) {
+    const outward = norm([f.c[0], 0, f.c[2]]);
+    const ctrl = [
+      root[0] + (f.c[0] - root[0]) * 0.25 + outward[0] * rnd(-0.12, 0.18),
+      root[1] + (f.c[1] - root[1]) * 0.58,
+      root[2] + (f.c[2] - root[2]) * 0.25 + outward[2] * rnd(-0.12, 0.18),
+    ];
+    stems.push({ f, ctrl });
+    addStem(root, ctrl, f.c, rnd(0.023, 0.032), 2500);
+  }
+
+  for (let i = 0; i < stems.length; i++) {
+    const { f, ctrl } = stems[i], outward = norm([f.c[0], 0, f.c[2]]);
+    const fractions = i % 3 === 0 ? [0.34, 0.58] : [0.43];
+    for (const t of fractions) {
+      const origin = curvePoint(root, ctrl, f.c, t);
+      const axis = [outward[0] * rnd(0.72, 1.02), rnd(0.42, 0.72), outward[2] * rnd(0.72, 1.02)];
+      addLeaf(origin, axis, rnd(0, TAU), rnd(0.58, 0.82), 2600, 95);
+    }
+  }
+
+  for (const f of buds) addBud(f.c, f.a, f.L, f.n);
+  for (const f of partial) addLily(f.c, f.a, f.L, { n: f.n, hair: f.hair, opening: f.opening });
+  for (const f of open) addLily(f.c, f.a, f.L, { n: f.n, hair: f.hair, opening: 1 });
 
   const bins = new Map(), bh = 0.022;
   surfSamples.forEach((p, i) => { const k = Math.floor(p[1] / bh); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); });
@@ -244,9 +291,9 @@ function buildScene() {
   while (made < 6000 && guard++ < 200000) {
     const a = surfSamples[rand() * surfSamples.length | 0];
     const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1); if (!row) continue;
-    const b = surfSamples[row[rand() * row.length | 0]], dx = Math.abs(a[0] - b[0]);
-    if (dx < 0.25 || dx > 1.3) continue;
-    const z = Math.min(a[2], b[2]) - rnd(0.2, 0.5), g = rnd(0.3, 0.9);
+    const b = surfSamples[row[rand() * row.length | 0]], dx = Math.abs(a[0] - b[0]), dz = Math.abs(a[2] - b[2]);
+    if (dx < 0.2 || dx > 1.05 || dz > 0.58 || dx * dx + dz * dz > 1.2 * 1.2) continue;
+    const z = Math.min(a[2], b[2]) - rnd(0.08, 0.2), g = rnd(0.3, 0.9);
     const col = [g, g * 0.95, g * 0.93];
     put(CONN, [a[0], a[1], z], col, [0, 0, 0], rand(), 0);
     put(CONN, [b[0], b[1], z], col, [0, 0, 0], rand(), 0);
@@ -257,7 +304,7 @@ buildScene();
 
 const VS = `
 attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
-uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair;
+uniform mat3 uR; uniform vec3 uPivot; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom;
 varying vec4 vC;
 vec3 flow(vec3 p, float t){
   return vec3(
@@ -274,9 +321,9 @@ void main(){
   vec3 hv = aVec * uHair * (0.7 + 0.5*sin(uT*1.4 + s*40.0));
   hv += length(aVec) * 0.4 * vec3(sin(uT*2.1 + s*61.0), cos(uT*1.7 + s*47.0), sin(uT*1.3 + s*29.0));
   p += tip * hv;
-  vec3 q = uR * p;
-  float w = 6.0 - q.z;
-  gl_Position = vec4(q.x*uF/uAsp, (q.y + 0.22)*uF, (-q.z*0.15 - uBias)*w, w);
+  vec3 q = uR * (p - uPivot);
+  float w = max(6.0/uZoom - q.z, 0.25);
+  gl_Position = vec4(q.x*uF/uAsp, (q.y + 0.08)*uF, (-q.z*0.15 - uBias)*w, w);
   gl_PointSize = uPs * 6.0 / w;
   vC = vec4(aCol, uAlpha * (1.0 - 0.45*tip));
 }`;
@@ -286,7 +333,7 @@ const prog = gl.createProgram();
 gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(prog); gl.useProgram(prog);
 const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
-const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair']) U[n] = gl.getUniformLocation(prog, n);
+const U = {}; for (const n of ['uR', 'uPivot', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uZoom']) U[n] = gl.getUniformLocation(prog, n);
 
 function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / 11 }; }
 const B = { pts: buf(PTS), hair: buf(HAIR), conn: buf(CONN) };
@@ -306,15 +353,57 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-addEventListener('pointermove', e => { mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; });
+let cameraYaw = 0, cameraPitch = 0, zoom = 0.84;
+const pointers = new Map();
+let dragPointer = null, lastPointer = { x: 0, y: 0 }, pinchDistance = 0;
+function distanceBetweenPointers() {
+  const points = [...pointers.values()];
+  return points.length < 2 ? 0 : Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+}
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && (e.button !== 0 || !e.isPrimary)) return;
+  e.preventDefault(); cv.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) { dragPointer = e.pointerId; lastPointer = { x: e.clientX, y: e.clientY }; cv.classList.add('dragging'); }
+  else { dragPointer = null; pinchDistance = distanceBetweenPointers(); }
+});
+cv.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  const current = { x: e.clientX, y: e.clientY };
+  pointers.set(e.pointerId, current);
+  if (pointers.size >= 2) {
+    const distance = distanceBetweenPointers();
+    if (pinchDistance > 0 && distance > 0) zoom = clamp(zoom * distance / pinchDistance, 0.58, 1.65);
+    pinchDistance = distance;
+  } else if (e.pointerId === dragPointer) {
+    cameraYaw += (current.x - lastPointer.x) / Math.max(W, 1) * TAU;
+    cameraPitch = clamp(cameraPitch + (current.y - lastPointer.y) / Math.max(H, 1) * 4.2, -1.38, 1.38);
+    lastPointer = current;
+  }
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 1) {
+    const [id, point] = pointers.entries().next().value;
+    dragPointer = id; lastPointer = { x: point.x, y: point.y }; pinchDistance = 0;
+  } else if (pointers.size > 1) {
+    dragPointer = null; pinchDistance = distanceBetweenPointers();
+  } else {
+    dragPointer = null; pinchDistance = 0; cv.classList.remove('dragging');
+  }
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('lostpointercapture', endPointer);
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.58, 1.65);
+}, { passive: false });
 let paused = false, t = 0, last = performance.now();
 addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
 
 function frameLoop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!paused) t += dt;
-  mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
-  const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16;
+  const ay = cameraYaw + Math.sin(t * 0.23) * 0.06, ax = clamp(cameraPitch + Math.sin(t * 0.17 + 1) * 0.025, -1.45, 1.45);
   const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
   // R = Rx * Ry  (column-major)
   const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
@@ -322,7 +411,7 @@ function frameLoop(now) {
   gl.depthMask(true);   // must be on, or the depth buffer is never cleared
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniformMatrix3fv(U.uR, false, R); gl.uniform3fv(U.uPivot, scenePivot); gl.uniform1f(U.uZoom, zoom);
   gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
   gl.uniform1f(U.uF, Math.min(6 / 2.0, 6 * asp / 1.8));
   gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5));
