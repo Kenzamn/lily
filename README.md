@@ -8,7 +8,7 @@ Built with native HTML, CSS, JavaScript, and WebGL, without external libraries o
 
 The following image illustrates the visual output of the project.
 
-\<p align="center">   \<img src="preview\.png" alt="Lily Point-Lines Preview" width="800"> \</p>
+![lilies-Lines preview](preview.png)
 
 ## What's in the Scene
 
